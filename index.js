@@ -41,7 +41,7 @@ async function run() {
 run().catch(console.dir);
 
 
-const db = client.db("taskhive");
+const db = client.db("TaskHive");
 const usersCollection = db.collection("users");
 const tasksCollection = db.collection("tasks");
 
@@ -57,6 +57,33 @@ app.post("/users", async (req, res) => {
         res.status(500).json({ error: "Failed to create user" });
     }
     });
+
+// Get all users
+app.get("/users", async (req, res) => {
+    try {
+        const users = await usersCollection.find({}).toArray();
+        res.status(200).json(users);
+    } catch (error) {
+        console.error("Error fetching users:", error);  
+        res.status(500).json({ error: "Failed to fetch users" });
+    }
+});
+
+
+app.get("/top-workers", async (req, res) => {
+  try {
+    const topWorkers = await db.collection("users")
+      .find({ role: "worker" })
+      .sort({ coins: -1 })
+      .limit(6)
+      .toArray();
+
+    res.status(200).json(topWorkers);
+  } catch (error) {
+    console.error("Error fetching top workers:", error);
+    res.status(500).json({ error: "Failed to fetch top workers" });
+  }
+});
 
 
 
