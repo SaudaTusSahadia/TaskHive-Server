@@ -48,15 +48,24 @@ const tasksCollection = db.collection("tasks");
 // API Endpoints
 // Create a new user
 app.post("/users", async (req, res) => {
-    const user = req.body;
-    try {
-        const result = await usersCollection.insertOne(user);
-        res.status(201).json(result);
-    } catch (error) {
-        console.error("Error creating user:", error);
-        res.status(500).json({ error: "Failed to create user" });
-    }
-    });
+  const { uid, name, email, role, coins, photoURL } = req.body;
+
+  const existingUser = await db.collection("users").findOne({ uid });
+  if (existingUser) return res.status(200).send(existingUser);
+
+  const newUser = {
+    uid,
+    name,
+    email,
+    role: role.toLowerCase(), 
+    coins: parseInt(coins),   
+    photoURL,
+    createdAt: new Date(),
+  };
+
+  await db.collection("users").insertOne(newUser);
+  res.status(201).send(newUser);
+});
 
 // Get all users
 app.get("/users", async (req, res) => {
@@ -67,6 +76,14 @@ app.get("/users", async (req, res) => {
         console.error("Error fetching users:", error);  
         res.status(500).json({ error: "Failed to fetch users" });
     }
+});
+
+// GET single user
+app.get("/users/:uid", async (req, res) => {
+  const uid = req.params.uid;
+  const user = await db.collection("users").findOne({ uid });
+  if (!user) return res.status(404).send({ error: "User not found" });
+  res.send(user);
 });
 
 
@@ -89,10 +106,10 @@ app.get("/top-workers", async (req, res) => {
 
 // Test route
 app.get("/", (req, res) => {
-  res.send("TaskHive server is running ✅");
+  res.send("TaskHive server is running");
 });
 
 // Start server
 app.listen(port, () => {
-  console.log(`🚀 Server is listening on port ${port}`);
+  console.log(`Server is listening on port ${port}`);
 });
