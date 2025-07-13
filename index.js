@@ -184,18 +184,30 @@ app.post("/tasks", async (req, res) => {
   }
 });
 
-// Get tasks by buyer email
-app.get("/tasks/buyer/:email", async (req, res) => {
+// Get available tasks (required_workers > 0)
+app.get("/tasks/available", async (req, res) => {
   try {
-    const email = req.params.email;
     const tasks = await tasksCollection
-      .find({ buyer_email: email })
+      .find({ required_workers: { $gt: 0 } })
       .sort({ completion_date: -1 })
       .toArray();
     res.status(200).json(tasks);
   } catch (error) {
-    console.error("Error fetching tasks:", error);
+    console.error("Error fetching available tasks:", error);
     res.status(500).json({ error: "Failed to fetch tasks" });
+  }
+});
+
+// Get single task by ID
+app.get("/tasks/:id", async (req, res) => {
+  try {
+    const taskId = req.params.id;
+    const task = await tasksCollection.findOne({ _id: new ObjectId(taskId) });
+    if (!task) return res.status(404).json({ error: "Task not found" });
+    res.status(200).send(task);
+  } catch (error) {
+    console.error("Error fetching task:", error);
+    res.status(500).json({ error: "Failed to fetch task" });
   }
 });
 
@@ -266,6 +278,75 @@ app.get("/stats/buyer/:email", async (req, res) => {
     res.status(200).json({ totalTasks, pendingTasks, totalPaid });
   } catch (error) {
     console.error("Error fetching buyer stats:", error);
+    res.status(500).json({ error: "Failed to fetch statistics" });
+  }
+});
+
+// Get submissions by worker email
+app.get("/tasks/submissions/:workerEmail", async (req, res) => {
+  try {
+    const workerEmail = req.params.workerEmail;
+    const tasks = await tasksCollection
+      .find({ "submissions.worker_email": workerEmail })
+      .toArray();
+    res.status(200).json(tasks);
+  } catch (error) {
+    console.error("Error fetching submissions:", error);
+    res.status(500).json({ error: "Failed to fetch submissions" });
+  }
+});
+
+// Create a new withdrawal request
+app.post("/withdrawals", async (req, res) => {
+  try {
+    const withdrawal = {
+      ...req.body,
+      withdraw_date: new Date(req.body.withdraw_date),
+    };
+    const result = await withdrawalsCollection.insertOne(withdrawal);
+    await usersCollection.updateOne(
+      { email: withdrawal.worker_email },
+      { $inc: { coins: -withdrawal.withdrawal_coin } }
+    );
+    res.status(201).json(result);
+  } catch (error) {
+    console.error("Error creating withdrawal:", error);
+    res.status(500).json({ error: "Failed to process withdrawal" });
+  }
+});
+
+// Get worker statistics
+app.get("/tasks/stats/worker/:workerEmail", async (req, res) => {
+  try {
+    const workerEmail = req.params.workerEmail;
+    const tasks = await tasksCollection
+      .find({ "submissions.worker_email": workerEmail })
+      .toArray();
+
+    const totalSubmissions = tasks.reduce(
+      (sum, task) => sum + (task.submissions?.filter((s) => s.worker_email === workerEmail).length || 0),
+      0
+    );
+    const pendingSubmissions = tasks.reduce(
+      (sum, task) =>
+        sum +
+        (task.submissions?.filter(
+          (s) => s.worker_email === workerEmail && s.submission_status === "pending"
+        ).length || 0),
+      0
+    );
+    const totalEarnings = tasks.reduce(
+      (sum, task) =>
+        sum +
+        task.submissions
+          ?.filter((s) => s.worker_email === workerEmail && s.submission_status === "approved")
+          ?.reduce((acc, s) => acc + s.payable_amount, 0) || 0,
+      0
+    );
+
+    res.status(200).json({ totalSubmissions, pendingSubmissions, totalEarnings });
+  } catch (error) {
+    console.error("Error fetching worker stats:", error);
     res.status(500).json({ error: "Failed to fetch statistics" });
   }
 });
