@@ -79,11 +79,13 @@ app.get("/users", async (req, res) => {
   }
 });
 
-// Get single user by UID
-app.get("/users/:uid", async (req, res) => {
+// Get single user by UID or name (for worker coin update)
+app.get("/users/:identifier", async (req, res) => {
   try {
-    const uid = req.params.uid;
-    const user = await usersCollection.findOne({ uid });
+    const identifier = req.params.identifier;
+    const user = await usersCollection.findOne({
+      $or: [{ uid: identifier }, { name: identifier }],
+    });
     if (!user) return res.status(404).json({ error: "User not found" });
     res.status(200).send(user);
   } catch (error) {
@@ -105,7 +107,7 @@ app.get("/users/:email", async (req, res) => {
   }
 });
 
-// Update user role (deduct coins)
+// Deduct coins from user
 app.patch("/users/deduct-coins/:email", async (req, res) => {
   try {
     const email = req.params.email;
@@ -127,16 +129,16 @@ app.patch("/users/deduct-coins/:email", async (req, res) => {
   }
 });
 
-// Add coins to user
-app.patch("/users/add-coins/:email", async (req, res) => {
+// Add coins to user (purchase or approve)
+app.patch("/users/:identifier", async (req, res) => {
   try {
-    const email = req.params.email;
+    const identifier = req.params.identifier;
     const { amount } = req.body;
     if (!amount || amount < 0) {
       return res.status(400).json({ error: "Invalid amount" });
     }
     const result = await usersCollection.updateOne(
-      { email },
+      { $or: [{ uid: identifier }, { name: identifier }] },
       { $inc: { coins: parseInt(amount) } }
     );
     if (result.modifiedCount === 0) {
@@ -171,7 +173,8 @@ app.post("/tasks", async (req, res) => {
       ...req.body,
       created_at: new Date(req.body.created_at),
       completion_date: new Date(req.body.completion_date),
-      is_completed: false, // Default to false for new tasks
+      is_completed: false,
+      submissions: req.body.submissions || [],
     };
     const result = await tasksCollection.insertOne(task);
     res.status(201).json(result);
@@ -187,7 +190,7 @@ app.get("/tasks/buyer/:email", async (req, res) => {
     const email = req.params.email;
     const tasks = await tasksCollection
       .find({ buyer_email: email })
-      .sort({ completion_date: -1 }) // Sort by completion_date descending
+      .sort({ completion_date: -1 })
       .toArray();
     res.status(200).json(tasks);
   } catch (error) {
@@ -196,20 +199,21 @@ app.get("/tasks/buyer/:email", async (req, res) => {
   }
 });
 
-// Update a task
+// Update a task (including submissions)
 app.patch("/tasks/:id", async (req, res) => {
   try {
     const taskId = req.params.id;
     const updates = req.body;
 
-    // Only allow updating specific fields
     const allowedUpdates = {
       task_title: updates.task_title,
       task_detail: updates.task_detail,
       submission_info: updates.submission_info,
+      is_completed: updates.is_completed,
+      required_workers: updates.required_workers,
+      submissions: updates.submissions,
     };
 
-    // Remove undefined fields
     Object.keys(allowedUpdates).forEach(
       (key) => allowedUpdates[key] === undefined && delete allowedUpdates[key]
     );
@@ -242,6 +246,27 @@ app.delete("/tasks/:id", async (req, res) => {
   } catch (error) {
     console.error("Error deleting task:", error);
     res.status(500).json({ error: "Failed to delete task" });
+  }
+});
+
+// Get buyer statistics
+app.get("/stats/buyer/:email", async (req, res) => {
+  try {
+    const email = req.params.email;
+    const tasks = await tasksCollection.find({ buyer_email: email }).toArray();
+
+    const totalTasks = tasks.length;
+    const pendingTasks = tasks
+      .filter((task) => !task.is_completed)
+      .reduce((sum, task) => sum + task.required_workers, 0);
+    const totalPaid = tasks
+      .filter((task) => task.is_completed)
+      .reduce((sum, task) => sum + (task.total_cost || 0), 0);
+
+    res.status(200).json({ totalTasks, pendingTasks, totalPaid });
+  } catch (error) {
+    console.error("Error fetching buyer stats:", error);
+    res.status(500).json({ error: "Failed to fetch statistics" });
   }
 });
 
