@@ -102,6 +102,32 @@ app.get("/top-workers", async (req, res) => {
   }
 });
 
+// Get user by email
+app.get("/users/:email", async (req, res) => {
+  const email = req.params.email;
+  const user = await usersCollection.findOne({ email });
+  res.send(user);
+});
+
+// Update user role
+app.patch("/users/deduct-coins/:email", async (req, res) => {
+  const email = req.params.email;
+  const { amount } = req.body;
+  const result = await usersCollection.updateOne(
+    { email },
+    { $inc: { coins: -amount } }
+  );
+  res.send(result);
+});
+
+
+// Get all tasks
+app.post("/tasks", async (req, res) => {
+  const task = req.body;
+  const result = await tasksCollection.insertOne(task);
+  res.send(result);
+});
+
 
 
 // Test route
