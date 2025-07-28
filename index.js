@@ -51,6 +51,66 @@ run().catch(console.dir);
 const db = client.db("TaskHive");
 const usersCollection = db.collection("users");
 const tasksCollection = db.collection("tasks");
+const paymentCollection = db.collection("payment");
+const withdrawalsCollection = db.collection("withdrawals");
+const submissionCollection = db.collection("submission");
+const paymentHistoryCollection = db.collection("paymentHistory");
+const notificationCollection = db.collection("notification");
+
+
+// middleware
+// middleware for verifying Token
+const verifyToken = async (req, res, next) => {
+  const authHeader = req.headers.authorization;
+  console.log("Authorization Header:", authHeader);
+
+  // Check if the Authorization header exists and starts with 'Bearer '
+  if (!authHeader || !authHeader.startsWith('Bearer ')) {
+    return res.status(401).json({
+      error: 'Unauthorized',
+      message: 'Authorization header missing or invalid format'
+    });
+  }
+
+  // Extract token
+  const token = authHeader.split(' ')[1];
+
+  try {
+    // Verify the token using Firebase Admin
+    const decoded = await admin.auth().verifyIdToken(token);
+    req.user = decoded;
+    console.log('Token verified successfully:', decoded);
+    next();
+  } catch (error) {
+    // console.error('Token verification failed:', error.message);
+    return res.status(403).json({
+      error: 'Forbidden',
+      message: 'Invalid or expired token'
+    });
+  }
+      // next();
+};
+
+// middleware for email checking
+
+const verifyTokenEmail = (req, res, next) => {
+  try {
+    // console.log("Decoded User:", req.user);
+    // console.log("Email from query:", req.query.email);  
+    const decoded = req.user; 
+
+    if (!decoded || decoded.email !== req.query.email) {
+      return res.sendStatus(401); // Unauthorized
+    }
+
+    next();
+  } catch (error) {
+    // console.error('verifyTokenEmail Error:', error);
+    return res.status(500).json({ error: 'Internal server error' });
+  }
+    // next();
+};
+// middleware
 
 // API Endpoints
 // Create a new user
