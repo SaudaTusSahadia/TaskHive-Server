@@ -2,12 +2,23 @@ const express = require("express");
 const cors = require("cors");
 const dotenv = require("dotenv");
 const { MongoClient, ServerApiVersion, ObjectId } = require("mongodb");
-
 // Load env variables
 dotenv.config();
 
 const app = express();
 const port = process.env.PORT || 5000;
+// const stripe = require("stripe")(process.env.DB_Stripe_Key);
+
+var admin = require("firebase-admin");
+const decoded=Buffer.from(process.env.DB_Verification_Key, 'base64').toString('utf8');
+
+var serviceAccount = JSON.parse(decoded);
+
+admin.initializeApp({
+  credential: admin.credential.cert(serviceAccount)
+});
+
+
 
 // Middlewares
 app.use(cors());
