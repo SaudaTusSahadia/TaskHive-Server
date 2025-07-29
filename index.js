@@ -379,93 +379,120 @@ app.patch("/tasks/:id",verifyToken,verifyTokenEmail, async (req, res) => {
 });
 
 // Get buyer statistics
-app.get("/stats/buyer/:email", async (req, res) => {
+app.get("/stats/buyer",verifyToken,verifyTokenEmail, async (req, res) => {
   try {
-    const email = req.params.email;
+    const email = req.query.email;
+
+    if (!email) {
+      return res.status(400).json({ error: "Email is required" });
+    }
+
     const tasks = await tasksCollection.find({ buyer_email: email }).toArray();
 
     const totalTasks = tasks.length;
+
+    // Pending task count: sum of required_workers where task is not completed
     const pendingTasks = tasks
-      .filter((task) => !task.is_completed)
-      .reduce((sum, task) => sum + task.required_workers, 0);
+      .filter((task) => task.is_completed === false)
+      .reduce((sum, task) => sum + (task.required_workers || 0), 0);
+
+    // Total payment: sum of total_cost where task is completed
     const totalPaid = tasks
-      .filter((task) => task.is_completed)
+      .filter((task) => task.is_completed === true)
       .reduce((sum, task) => sum + (task.total_cost || 0), 0);
 
-    res.status(200).json({ totalTasks, pendingTasks, totalPaid });
+    res.status(200).json({
+      totalTasks,
+      pendingTasks,
+      totalPaid,
+    });
   } catch (error) {
     console.error("Error fetching buyer stats:", error);
-    res.status(500).json({ error: "Failed to fetch statistics" });
+    res.status(500).json({ error: "Failed to fetch buyer statistics" });
   }
 });
 
 // Get submissions by worker email
-app.get("/tasks/submissions/:workerEmail", async (req, res) => {
-  try {
-    const workerEmail = req.params.workerEmail;
-    const tasks = await tasksCollection
-      .find({ "submissions.worker_email": workerEmail })
-      .toArray();
-    res.status(200).json(tasks);
-  } catch (error) {
-    console.error("Error fetching submissions:", error);
-    res.status(500).json({ error: "Failed to fetch submissions" });
-  }
-});
+// app.get("/tasks/submissions/:workerEmail", async (req, res) => {
+//   try {
+//     const workerEmail = req.params.workerEmail;
+//     const tasks = await tasksCollection
+//       .find({ "submissions.worker_email": workerEmail })
+//       .toArray();
+//     res.status(200).json(tasks);
+//   } catch (error) {
+//     console.error("Error fetching submissions:", error);
+//     res.status(500).json({ error: "Failed to fetch submissions" });
+//   }
+// });
+
 
 // Create a new withdrawal request
-app.post("/withdrawals", async (req, res) => {
-  try {
-    const withdrawal = {
-      ...req.body,
-      withdraw_date: new Date(req.body.withdraw_date),
-    };
-    const result = await withdrawalsCollection.insertOne(withdrawal);
-    await usersCollection.updateOne(
-      { email: withdrawal.worker_email },
-      { $inc: { coins: -withdrawal.withdrawal_coin } }
-    );
-    res.status(201).json(result);
-  } catch (error) {
-    console.error("Error creating withdrawal:", error);
-    res.status(500).json({ error: "Failed to process withdrawal" });
-  }
-});
+// app.post("/withdrawals", async (req, res) => {
+//   try {
+//     const withdrawal = {
+//       ...req.body,
+//       withdraw_date: new Date(req.body.withdraw_date),
+//     };
+//     const result = await withdrawalsCollection.insertOne(withdrawal);
+//     await usersCollection.updateOne(
+//       { email: withdrawal.worker_email },
+//       { $inc: { coins: -withdrawal.withdrawal_coin } }
+//     );
+//     res.status(201).json(result);
+//   } catch (error) {
+//     console.error("Error creating withdrawal:", error);
+//     res.status(500).json({ error: "Failed to process withdrawal" });
+//   }
+// });
 
 // Get worker statistics
-app.get("/tasks/stats/worker/:workerEmail", async (req, res) => {
+app.get("/tasks/stats/worker/:workerEmail",verifyToken,verifyTokenEmail, async (req, res) => {
   try {
     const workerEmail = req.params.workerEmail;
     const tasks = await tasksCollection
       .find({ "submissions.worker_email": workerEmail })
       .toArray();
 
-    const totalSubmissions = tasks.reduce(
-      (sum, task) => sum + (task.submissions?.filter((s) => s.worker_email === workerEmail).length || 0),
-      0
-    );
-    const pendingSubmissions = tasks.reduce(
-      (sum, task) =>
-        sum +
-        (task.submissions?.filter(
-          (s) => s.worker_email === workerEmail && s.submission_status === "pending"
-        ).length || 0),
-      0
-    );
-    const totalEarnings = tasks.reduce(
-      (sum, task) =>
-        sum +
-        task.submissions
-          ?.filter((s) => s.worker_email === workerEmail && s.submission_status === "approved")
-          ?.reduce((acc, s) => acc + s.payable_amount, 0) || 0,
-      0
-    );
+    const totalSubmissions = await submissionCollection.countDocuments({
+      worker_email: workerEmail,
+    });
+    const pendingSubmissions = await submissionCollection.countDocuments({
+      worker_email: workerEmail,
+      submission_status: "pending",
+    });
 
-    res.status(200).json({ totalSubmissions, pendingSubmissions, totalEarnings });
+    const result = await paymentHistoryCollection
+      .aggregate([
+        { $match: { worker_email: workerEmail } },
+        {
+          $group: {
+            _id: null,
+            totalEarnings: { $sum: "$payable_amount" },
+          },
+        },
+      ])
+      .toArray();
+
+    const totalEarnings = result[0]?.totalEarnings || 0;
+
+    res
+      .status(200)
+      .json({ totalSubmissions, pendingSubmissions, totalEarnings });
   } catch (error) {
     console.error("Error fetching worker stats:", error);
     res.status(500).json({ error: "Failed to fetch statistics" });
   }
+});
+
+// get the getTheBuyerAddedTask
+app.get("/getTheBuyerAddedTask", verifyToken,verifyTokenEmail, async (req, res) => {
+  const email = req.query.email;
+  console.log(email);
+
+  const result = await tasksCollection.find({ buyer_email: email }).toArray();
+  console.log(result);
+  res.send(result);
 });
 
 // Test route
