@@ -260,12 +260,17 @@ app.post("/postAddTask",verifyToken,verifyTokenEmail, async (req, res) => {
 });
 
 // Get available tasks (required_workers > 0)
-app.get("/tasks/available", async (req, res) => {
+app.get("/tasks/available",verifyToken,verifyTokenEmail, async (req, res) => {
   try {
     const tasks = await tasksCollection
-      .find({ required_workers: { $gt: 0 } })
+      .find({
+        $expr: {
+          $gt: [{ $toInt: "$required_workers" }, 0], // Convert string to number
+        },
+      })
       .sort({ completion_date: -1 })
       .toArray();
+
     res.status(200).json(tasks);
   } catch (error) {
     console.error("Error fetching available tasks:", error);
