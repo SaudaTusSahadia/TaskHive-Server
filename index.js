@@ -510,7 +510,72 @@ app.get("/submissions/pending",verifyToken,verifyTokenEmail, async (req, res) =>
   }
 });
 
+// patch the patchApproveTheSession
+app.patch("/submission/approve",verifyToken,verifyTokenEmail, async (req, res) => {
+  const { taskId, worker_email, payment_email } = req.body;
 
+  try {
+    // Step 1: Update submission status
+    const submissionUpdate = await submissionCollection.updateOne(
+      { task_id: taskId, worker_email },
+      { $set: { submission_status: "approved" } }
+    );
+
+    // Step 2: Get approved submission
+    const approvedSubmission = await submissionCollection.findOne({
+      task_id: taskId,
+      worker_email,
+    });
+
+    if (!approvedSubmission) {
+      return res.status(404).json({ error: "Submission not found" });
+    }
+
+    // Step 3: Log payment history
+    const paymentHistory = await paymentHistoryCollection.insertOne({
+      ...approvedSubmission,
+      payment_email,
+    });
+
+    // Step 4: Add coins to worker
+    const payableAmount = parseFloat(approvedSubmission.payable_amount || 0);
+    const coinUpdate = await usersCollection.updateOne(
+      { email: worker_email },
+      { $inc: { coins: payableAmount } }
+    );
+
+    // Step 5: Get task details (for task title and buyer name)
+    const task = await tasksCollection.findOne({ _id: new ObjectId(taskId) });
+
+    // Step 6: Mark task as completed
+    await tasksCollection.updateOne(
+      { _id: new ObjectId(taskId) },
+      { $set: { is_completed: true } }
+    );
+
+    // Step 7: Get buyer name
+    const buyer = await usersCollection.findOne({ email: payment_email });
+
+    // Step 8: Insert notification
+    await notificationCollection.insertOne({
+      message: `You have earned $${payableAmount} from ${buyer?.name || 'a buyer'} for completing "${task?.task_title || 'a task'}".`,
+      toEmail: worker_email,
+      actionRoute: "/dashboard/mysubmissions",
+      time: new Date()
+    });
+
+    // Step 9: Respond
+    res.status(200).json({
+      success: true,
+      message: "Submission approved successfully",
+      updatedCoins: payableAmount,
+      modified: true
+    });
+  } catch (err) {
+    console.error("Approve submission error:", err);
+    res.status(500).json({ error: "Internal server error" });
+  }
+});
 
 // Test route
 app.get("/", (req, res) => {
