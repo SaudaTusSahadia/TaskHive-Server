@@ -279,7 +279,7 @@ app.get("/tasks/available",verifyToken,verifyTokenEmail, async (req, res) => {
 });
 
 // Get single task by ID
-app.get("/tasks/:id", async (req, res) => {
+app.get("/tasks/:id", verifyToken,verifyTokenEmail, async (req, res) => {
   try {
     const taskId = req.params.id;
     const task = await tasksCollection.findOne({ _id: new ObjectId(taskId) });
@@ -292,44 +292,46 @@ app.get("/tasks/:id", async (req, res) => {
 });
 
 // Update a task (including submissions)
-app.patch("/tasks/:id", async (req, res) => {
-  try {
-    const taskId = req.params.id;
-    const updates = req.body;
+// app.patch("/tasks/:id", async (req, res) => {
+//   try {
+//     const taskId = req.params.id;
+//     const updates = req.body;
 
-    const allowedUpdates = {
-      task_title: updates.task_title,
-      task_detail: updates.task_detail,
-      submission_info: updates.submission_info,
-      is_completed: updates.is_completed,
-      required_workers: updates.required_workers,
-      submissions: updates.submissions,
-    };
+//     const allowedUpdates = {
+//       task_title: updates.task_title,
+//       task_detail: updates.task_detail,
+//       submission_info: updates.submission_info,
+//       is_completed: updates.is_completed,
+//       required_workers: updates.required_workers,
+//       submissions: updates.submissions,
+//     };
 
-    Object.keys(allowedUpdates).forEach(
-      (key) => allowedUpdates[key] === undefined && delete allowedUpdates[key]
-    );
+//     Object.keys(allowedUpdates).forEach(
+//       (key) => allowedUpdates[key] === undefined && delete allowedUpdates[key]
+//     );
 
-    const result = await tasksCollection.updateOne(
-      { _id: new ObjectId(taskId) },
-      { $set: allowedUpdates }
-    );
+//     const result = await tasksCollection.updateOne(
+//       { _id: new ObjectId(taskId) },
+//       { $set: allowedUpdates }
+//     );
 
-    if (result.modifiedCount === 0) {
-      return res.status(404).json({ error: "Task not found or no changes made" });
-    }
-    res.status(200).json(result);
-  } catch (error) {
-    console.error("Error updating task:", error);
-    res.status(500).json({ error: "Failed to update task" });
-  }
-});
+//     if (result.modifiedCount === 0) {
+//       return res.status(404).json({ error: "Task not found or no changes made" });
+//     }
+//     res.status(200).json(result);
+//   } catch (error) {
+//     console.error("Error updating task:", error);
+//     res.status(500).json({ error: "Failed to update task" });
+//   }
+// });
 
 // Delete a task
-app.delete("/tasks/:id", async (req, res) => {
+app.delete("/tasks/:id", verifyToken,verifyTokenEmail, async (req, res) => {
   try {
     const taskId = req.params.id;
-    const result = await tasksCollection.deleteOne({ _id: new ObjectId(taskId) });
+    const result = await tasksCollection.deleteOne({
+      _id: new ObjectId(taskId),
+    });
 
     if (result.deletedCount === 0) {
       return res.status(404).json({ error: "Task not found" });
