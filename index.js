@@ -227,7 +227,7 @@ app.patch("/users/:identifier", async (req, res) => {
 });
 
 // Get top workers
-app.get("/top-workers", async (req, res) => {
+app.get("/topWorkers", async (req, res) => {
   try {
     const topWorkers = await usersCollection
       .find({ role: "worker" })
@@ -242,14 +242,14 @@ app.get("/top-workers", async (req, res) => {
 });
 
 // Create a new task
-app.post("/tasks", async (req, res) => {
+app.post("/postAddTask",verifyToken,verifyTokenEmail, async (req, res) => {
   try {
+    console.log(req.query.email, 'added task')
     const task = {
       ...req.body,
       created_at: new Date(req.body.created_at),
       completion_date: new Date(req.body.completion_date),
       is_completed: false,
-      submissions: req.body.submissions || [],
     };
     const result = await tasksCollection.insertOne(task);
     res.status(201).json(result);
