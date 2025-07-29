@@ -674,6 +674,121 @@ app.post("/postThePaymentHistory", verifyToken,verifyTokenEmail, async (req, res
   }
 });
 
+// get the getThePaymentHistory
+app.get("/getThePaymentHistory",verifyToken,verifyTokenEmail, async (req, res) => {
+  const email = req.query.email;
+
+  try {
+    const result = await paymentHistoryCollection
+      .find({ payment_email: email })
+      .toArray();
+    res.send(result);
+  } catch (error) {
+    console.error("Error saving payment history:", error);
+    res.status(500).json({ error: "Failed to save payment history" });
+  }
+});
+
+// GET /admin/homeData
+app.get("/admin/homeData",verifyToken,verifyTokenEmail, async (req, res) => {
+  try {
+    const totalWorkers = await usersCollection.countDocuments({
+      role: "worker",
+    });
+    const totalBuyers = await usersCollection.countDocuments({ role: "buyer" });
+    const totalCoinAgg = await usersCollection
+      .aggregate([{ $group: { _id: null, sumCoins: { $sum: "$coins" } } }])
+      .toArray();
+    const totalCoins = totalCoinAgg[0]?.sumCoins || 0;
+    const totalPayments = await paymentCollection.countDocuments({});
+
+    const pendingWithdrawals = await withdrawalsCollection
+      .find({ status: "pending" })
+      .toArray();
+
+    res.json({
+      totalWorkers,
+      totalBuyers,
+      totalCoins,
+      totalPayments,
+      pendingWithdrawals,
+    });
+    // res.json({ totalWorkers, totalBuyers, totalCoins, totalPayments });
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ error: "Failed to fetch admin data" });
+  }
+});
+
+// PATCH /admin/withdrawals/:id/approve
+app.patch("/admin/withdrawals",verifyToken,verifyTokenEmail, async (req, res) => {
+  try {
+    console.log(req.query.email);
+    const id = new ObjectId(req.query.withdrawalId);
+    const { worker_email, worker_name, withdrawal_coin } = req.body;
+
+    const withdrawal = await withdrawalsCollection.findOne({ _id: id });
+
+    if (!withdrawal || withdrawal.status !== "pending") {
+      return res.status(400).json({ error: "Invalid withdrawal" });
+    }
+
+    // Step 1: Mark as approved
+    await withdrawalsCollection.updateOne(
+      { _id: id },
+      { $set: { status: "approved" } }
+    );
+
+    // Step 2: Deduct worker's coins
+    await usersCollection.updateOne(
+      { email: worker_email },
+      { $inc: { coins: -withdrawal_coin } }
+    );
+
+    // ✅ Step 3: Insert Notification
+    const notification = {
+      message: `Your withdrawal of ${withdrawal_coin} coins has been approved.`,
+      toEmail: worker_email,
+      actionRoute: "/dashboard",
+      time: new Date(),
+    };
+
+    await notificationCollection.insertOne(notification);
+
+    res.json({ success: true });
+  } catch (err) {
+    console.error("Approve withdrawal error:", err);
+    res.status(500).json({ error: "Failed to approve withdrawal" });
+  }
+});
+
+// get the users
+app.get("/users", async (req, res) => {
+  try {
+    const result = await usersCollection.find().toArray();
+    res.send(result);
+  } catch (error) {
+    res.status(500).json({ error: "Failed to get users" });
+  }
+});
+
+// delete the users
+app.delete("/users/:id",verifyToken,verifyTokenEmail, async (req, res) => {
+  try {
+        console.log(req.query.email, 'delete user')
+    const id = req.params.id;
+    const result = await usersCollection.deleteOne({ _id: new ObjectId(id) });
+
+    if (result.deletedCount > 0) {
+      res.status(200).json({ message: "User deleted" });
+    } else {
+      res.status(404).json({ error: "User not found" });
+    }
+  } catch (error) {
+    res.status(500).json({ error: "Failed to delete user" });
+  }
+});
+
 // Test route
 app.get("/", (req, res) => {
   res.send("TaskHive server is running");
