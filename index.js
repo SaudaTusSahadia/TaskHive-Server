@@ -1000,22 +1000,6 @@ app.get("/notifications/:email", async (req, res) => {
 });
 
 // patch the patchTheRefundTheCoins
-app.get("/getAllSubmit", async (req, res) => {
-  const result = await tasksCollection.find().toArray();
-  res.send(result);
-});
-
-// get the user
-app.get("/getTheData", async (req, res) => {
-  const result = await notificationCollection.find().toArray();
-  res.send(result);
-});
-// get the user
-app.get("/getTheUserData", async (req, res) => {
-  const result = await tasksCollection.find({}).toArray();
-  // const result = await submissionCollection.deleteMany({});
-  res.send(result);
-});
 
 // Test route
 app.get("/", (req, res) => {
