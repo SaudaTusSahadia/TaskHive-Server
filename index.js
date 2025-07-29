@@ -871,6 +871,140 @@ app.get("/usersWithdraw/:email",verifyToken,verifyTokenEmail, async (req, res) =
   }
 });
 
+// post the  tasksSubmission
+app.post("/tasksSubmission",verifyToken,verifyTokenEmail, async (req, res) => {
+  try {
+    const submission = req.body;
+
+    // Prevent duplicate submissions
+    const exists = await submissionCollection.findOne({
+      task_id: submission.task_id,
+      worker_email: submission.worker_email,
+    });
+
+    if (exists) {
+      return res.status(400).json({
+        message: "You have already submitted this task. Cannot apply twice.",
+      });
+    }
+
+    // Step 1: Insert new submission
+    const result = await submissionCollection.insertOne(submission);
+
+    // ✅ Step 2: Create notification for the Buyer
+    const notification = {
+      message: `${submission.worker_name} has submitted the task "${submission.task_title}" for review.`,
+      toEmail: submission.buyer_email,
+      actionRoute: "/dashboard/buyerhome",
+      time: new Date(),
+    };
+
+    await notificationCollection.insertOne(notification);
+
+    // Step 3: Return success
+    res.status(201).json(result);
+  } catch (error) {
+    console.error("Error submitting task:", error);
+    res.status(500).json({ error: "Failed to submit task" });
+  }
+});
+
+// Get submissions by worker email
+app.get("/getSumbitedTask",verifyToken,verifyTokenEmail, async (req, res) => {
+  try {
+    const workerEmail = req.query.email;
+
+    const page = parseInt(req.query.page) || 1;
+    const limit = parseInt(req.query.limit) || 10;
+    const skip = (page - 1) * limit;
+
+    const totalCount = await submissionCollection.countDocuments({
+      worker_email: workerEmail,
+    });
+
+    const result = await submissionCollection
+      .find({ worker_email: workerEmail })
+      .skip(skip)
+      .limit(limit)
+      .sort({ submission_date: -1 })
+      .toArray();
+
+    res.send({
+      submissions: result,
+      total: totalCount,
+    });
+  } catch (error) {
+    console.error("Error fetching submissions:", error);
+    res.status(500).json({ error: "Failed to fetch submissions" });
+  }
+});
+
+// patch the patchTheRefundTheCoins
+app.patch("/patchTheRefundTheCoins",verifyToken,verifyTokenEmail, async (req, res) => {
+  try {
+    const email = req.query.email;
+    const { amount } = req.body;
+    console.log(amount);
+
+    if (!email || typeof amount !== "number") {
+      return res.status(400).json({ error: "Invalid email or amount" });
+    }
+
+    const result = await usersCollection.updateOne(
+      { email: email },
+      { $inc: { coins: amount } }
+    );
+
+    console.log(result);
+    if (result.modifiedCount > 0) {
+      res.status(200).json({
+        message: `Coins refunded successfully to ${email}`,
+        refunded: amount,
+      });
+    } else {
+      res.status(404).json({ error: "User not found or no update made" });
+    }
+  } catch (error) {
+    console.error("Refund coins error:", error);
+    res.status(500).json({ error: "Failed to refund coins" });
+  }
+});
+
+// GET /submissions/approved/:email
+app.get("/submissions/approved/:email",verifyToken,verifyTokenEmail, async (req, res) => {
+  try {
+    const email = req.params.email;
+    const approved = await submissionCollection
+      .find({ worker_email: email, submission_status: "approved" })
+      .toArray();
+    res.send(approved);
+  } catch (error) {
+    console.error(error);
+    res.status(500).send({ error: "Failed to fetch approved submissions" });
+  }
+});
+
+// get the getUserNotification
+app.get("/notifications/:email", async (req, res) => {
+  const userEmail = req.params.email;
+  try {
+    const notifications = await notificationCollection
+      .find({ toEmail: userEmail })
+      .sort({ time: -1 })
+      .toArray();
+    res.send(notifications);
+  } catch (err) {
+    console.error("Notification fetch error:", err);
+    res.status(500).send({ error: "Internal server error" });
+  }
+});
+
+// patch the patchTheRefundTheCoins
+app.get("/getAllSubmit", async (req, res) => {
+  const result = await tasksCollection.find().toArray();
+  res.send(result);
+});
+
 // Test route
 app.get("/", (req, res) => {
   res.send("TaskHive server is running");
