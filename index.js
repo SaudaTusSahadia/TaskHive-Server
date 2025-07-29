@@ -811,7 +811,65 @@ app.patch("/updateUserRole/:id",verifyToken,verifyTokenEmail, async (req, res) =
   }
 });
 
+// get the admin task
+app.get("/admin/tasks",verifyToken,verifyTokenEmail, async (req, res) => {
+  try {
+    console.log(req.query.email);
+    const tasks = await tasksCollection.find().toArray();
+    res.status(200).json(tasks);
+  } catch (error) {
+    res.status(500).json({ error: "Failed to fetch tasks" });
+  }
+});
 
+// delete the tasks
+app.delete("/admin/tasks/:id",verifyToken,verifyTokenEmail, async (req, res) => {
+  try {
+    console.log(req.query.email);
+    const id = req.params.id;
+    const result = await tasksCollection.deleteOne({ _id: new ObjectId(id) });
+
+    if (result.deletedCount > 0) {
+      res.status(200).json({ message: "Task deleted" });
+    } else {
+      res.status(404).json({ error: "Task not found" });
+    }
+  } catch (error) {
+    res.status(500).json({ error: "Failed to delete task" });
+  }
+});
+
+// post the withdrawal
+app.post("/withdrawals",verifyToken,verifyTokenEmail, async (req, res) => {
+  try {
+    const withdrawal = req.body;
+
+    if (!withdrawal.worker_email || withdrawal.withdrawal_coin < 200) {
+      return res.status(400).json({ error: "Invalid withdrawal request" });
+    }
+
+    const result = await withdrawalsCollection.insertOne(withdrawal);
+    res.status(201).json({ message: "Withdrawal request saved", result });
+  } catch (err) {
+    console.error("Error posting withdrawal:", err);
+    res.status(500).json({ error: "Internal Server Error" });
+  }
+});
+
+// Get user by email for withdrawal
+app.get("/usersWithdraw/:email",verifyToken,verifyTokenEmail, async (req, res) => {
+  try {
+    const email = req.params.email;
+    const user = await usersCollection.findOne({ email });
+
+    if (!user) return res.status(404).json({ error: "User not found" });
+
+    res.status(200).json(user);
+  } catch (err) {
+    console.error("Error fetching user:", err);
+    res.status(500).json({ error: "Internal Server Error" });
+  }
+});
 
 // Test route
 app.get("/", (req, res) => {
