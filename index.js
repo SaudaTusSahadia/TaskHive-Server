@@ -343,6 +343,41 @@ app.delete("/tasks/:id", verifyToken,verifyTokenEmail, async (req, res) => {
   }
 });
 
+// Patch the task
+app.patch("/tasks/:id",verifyToken,verifyTokenEmail, async (req, res) => {
+  try {
+    const taskId = req.params.id;
+    const updateData = req.body;
+
+    // Only allow specific fields to be updated (for safety)
+    const allowedUpdates = {
+      task_title: updateData.task_title,
+      task_detail: updateData.task_detail,
+      submission_info: updateData.submission_info,
+    };
+
+    const result = await tasksCollection.updateOne(
+      { _id: new ObjectId(taskId) },
+      { $set: allowedUpdates }
+    );
+
+    if (result.modifiedCount > 0) {
+      res.status(200).json({
+        message: "Task updated successfully",
+        modifiedCount: result.modifiedCount,
+      });
+    } else {
+      res.status(200).json({
+        message: "No changes made to the task",
+        modifiedCount: result.modifiedCount,
+      });
+    }
+  } catch (error) {
+    console.error("Error updating task:", error);
+    res.status(500).json({ error: "Failed to update task" });
+  }
+});
+
 // Get buyer statistics
 app.get("/stats/buyer/:email", async (req, res) => {
   try {
