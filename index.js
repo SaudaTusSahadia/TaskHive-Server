@@ -495,6 +495,23 @@ app.get("/getTheBuyerAddedTask", verifyToken,verifyTokenEmail, async (req, res) 
   res.send(result);
 });
 
+// get the getPendingSubmission
+app.get("/submissions/pending",verifyToken,verifyTokenEmail, async (req, res) => {
+  const buyerEmail = req.query.email;
+  try {
+    const tasks = await submissionCollection
+      .find({ buyer_email: buyerEmail, submission_status: "pending" })
+      .toArray();
+
+    res.send(tasks);
+  } catch (error) {
+    console.error("Error fetching pending submissions:", error);
+    res.status(500).send({ error: "Internal server error" });
+  }
+});
+
+
+
 // Test route
 app.get("/", (req, res) => {
   res.send("TaskHive server is running");
