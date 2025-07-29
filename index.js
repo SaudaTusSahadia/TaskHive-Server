@@ -577,6 +577,103 @@ app.patch("/submission/approve",verifyToken,verifyTokenEmail, async (req, res) =
   }
 });
 
+// patch the patchRejectTheSession
+app.patch("/submission/reject",verifyToken,verifyTokenEmail, async (req, res) => {
+  const { taskId, worker_email, buyer_name, task_title } = req.body;
+
+  try {
+    // Step 1: Reject submission
+    const updateResult = await submissionCollection.updateOne(
+      { task_id: taskId, worker_email },
+      {
+        $set: {
+          submission_status: "rejected",
+        },
+      }
+    );
+
+    // Step 2: Increase required_workers
+    const increaseResult = await tasksCollection.updateOne(
+      { _id: new ObjectId(taskId) },
+      { $inc: { required_workers: 1 } }
+    );
+
+    // ✅ Step 3: Insert Notification
+    const notification = {
+      message: `Your submission for "${task_title}" has been rejected by ${buyer_name}.`,
+      toEmail: worker_email,
+      actionRoute: "/dashboard/mysubmissions",
+      time: new Date(),
+    };
+
+    await notificationCollection.insertOne(notification);
+
+    res.send({
+      modified: updateResult.modifiedCount > 0 && increaseResult.modifiedCount > 0,
+    });
+  } catch (err) {
+    console.error("Reject submission error:", err);
+    res.status(500).send({ error: "Internal server error" });
+  }
+});
+
+// create payment intent
+app.post("/create-payment-intent", async (req, res) => {
+  const { amount } = req.body;
+
+  try {
+    const paymentIntent = await stripe.paymentIntents.create({
+      amount: amount * 100, // Convert to cents
+      currency: "usd",
+      payment_method_types: ["card"],
+    });
+
+    res.send({ clientSecret: paymentIntent.client_secret });
+  } catch (err) {
+    console.error("Error creating payment intent:", err);
+    res.status(500).send({ error: err.message });
+  }
+});
+
+// patch the patchTheUserCoin
+app.patch("/patchTheUserCoin",verifyToken,verifyTokenEmail, async (req, res) => {
+  const email = req.query.email;
+  const { coin } = req.body;
+
+  if (!email || coin === undefined) {
+    return res.status(400).json({ error: "Email and coin are required" });
+  }
+
+  try {
+    const result = await usersCollection.updateOne(
+      { email },
+      { $inc: { coins: parseInt(coin) } } // ✅ increment coins
+    );
+
+    if (result.modifiedCount > 0) {
+      res.status(200).json({ message: "Coins added successfully", result });
+    } else {
+      res.status(404).json({ error: "User not found or no changes made" });
+    }
+  } catch (error) {
+    console.error("Error adding coins:", error);
+    res.status(500).json({ error: "Internal server error" });
+  }
+});
+
+// post the postThePaymentHistory
+app.post("/postThePaymentHistory", verifyToken,verifyTokenEmail, async (req, res) => {
+  const { info } = req.body; // Destructure info from body
+
+  try {
+    const result = await paymentCollection.insertOne({ ...info }); // Spread into root level
+    res.status(201).json({ message: "Payment history saved", result });
+  } catch (error) {
+    console.error("Error saving payment history:", error);
+    res.status(500).json({ error: "Failed to save payment history" });
+  }
+});
+
 // Test route
 app.get("/", (req, res) => {
   res.send("TaskHive server is running");
