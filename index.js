@@ -7,7 +7,7 @@ dotenv.config();
 
 const app = express();
 const port = process.env.PORT || 5000;
-// const stripe = require("stripe")(process.env.DB_Stripe_Key);
+const stripe = require("stripe")(process.env.DB_Stripe_Key);
 
 var admin = require("firebase-admin");
 const decoded=Buffer.from(process.env.DB_Verification_Key, 'base64').toString('utf8');
@@ -140,7 +140,7 @@ app.post("/users", async (req, res) => {
 });
 
 // Get all users
-app.get("/users", async (req, res) => {
+app.get("/users",verifyToken,verifyTokenEmail, async (req, res) => {
   try {
     const users = await usersCollection.find({}).toArray();
     res.status(200).json(users);
