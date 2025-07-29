@@ -789,6 +789,30 @@ app.delete("/users/:id",verifyToken,verifyTokenEmail, async (req, res) => {
   }
 });
 
+// update the userrole
+app.patch("/updateUserRole/:id",verifyToken,verifyTokenEmail, async (req, res) => {
+  try {
+    console.log(req.query.email, 'update user')
+    const id = req.params.id;
+    const { role } = req.body;
+
+    const result = await usersCollection.updateOne(
+      { _id: new ObjectId(id) },
+      { $set: { role } }
+    );
+
+    if (result.modifiedCount > 0) {
+      res.status(200).json({ message: "Role updated" });
+    } else {
+      res.status(404).json({ error: "User not found or role unchanged" });
+    }
+  } catch (error) {
+    res.status(500).json({ error: "Failed to update role" });
+  }
+});
+
+
+
 // Test route
 app.get("/", (req, res) => {
   res.send("TaskHive server is running");
