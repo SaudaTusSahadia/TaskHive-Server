@@ -179,9 +179,9 @@ app.get("/users/:email", async (req, res) => {
 });
 
 // Deduct coins from user
-app.patch("/users/deduct-coins/:email", async (req, res) => {
+app.patch("/patchDeductUserCoin",verifyToken,verifyTokenEmail, async (req, res) => {
   try {
-    const email = req.params.email;
+    const email = req.query.email;
     const { amount } = req.body;
     if (!amount || amount < 0) {
       return res.status(400).json({ error: "Invalid amount" });
@@ -191,7 +191,9 @@ app.patch("/users/deduct-coins/:email", async (req, res) => {
       { $inc: { coins: -parseInt(amount) } }
     );
     if (result.modifiedCount === 0) {
-      return res.status(404).json({ error: "User not found or no changes made" });
+      return res
+        .status(404)
+        .json({ error: "User not found or no changes made" });
     }
     res.status(200).json(result);
   } catch (error) {
