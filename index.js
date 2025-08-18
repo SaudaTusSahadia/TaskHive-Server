@@ -260,15 +260,26 @@ app.post("/postAddTask",verifyToken,verifyTokenEmail, async (req, res) => {
 });
 
 // Get available tasks (required_workers > 0)
-app.get("/tasks/available",verifyToken,verifyTokenEmail, async (req, res) => {
+app.get("/tasks/available", verifyToken, verifyTokenEmail, async (req, res) => {
   try {
+    const { sortBy, order } = req.query;
+
+    // default sort
+    let sortQuery = { completion_date: -1 };
+
+    if (sortBy && order) {
+      sortQuery = {
+        [sortBy]: order === "asc" ? 1 : -1, // 1 for ascending, -1 for descending
+      };
+    }
+
     const tasks = await tasksCollection
       .find({
         $expr: {
           $gt: [{ $toInt: "$required_workers" }, 0], // Convert string to number
         },
       })
-      .sort({ completion_date: -1 })
+      .sort(sortQuery)
       .toArray();
 
     res.status(200).json(tasks);
